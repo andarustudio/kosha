@@ -1,0 +1,44 @@
+[package]
+name = "kosha-clipboard-andarustudio"
+version = "2.2.1"
+edition = "2021"
+authors = ["AndaruStudio <https://lynk.id/andarustudio>"]
+description = "Kosha - Multiple Clipboard by AndaruStudio"
+license = "Apache-2.0"
+
+[[bin]]
+name = "Kosha"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "wgpu"] }
+egui = "0.31"
+wgpu = { version = "24", default-features = false, features = ["dx12", "wgsl"] }
+tray-icon = "0.20"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "ico"] }
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
