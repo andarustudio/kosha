@@ -35,6 +35,7 @@ fn find_windres() -> Option<PathBuf> {
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-changed=assets/app-icon.png");
     println!("cargo:rerun-if-changed=build.rs");
 
@@ -72,10 +73,12 @@ fn main() {
             res.set_icon(s);
         }
     }
+    let ver = env!("CARGO_PKG_VERSION");
+    let orig_name = format!("Kosha v{ver}.exe");
     res.set("ProductName", "Kosha - Multiple Clipboard");
     res.set("FileDescription", "Kosha - Multiple Clipboard by AndaruStudio");
     res.set("CompanyName", "AndaruStudio");
-    res.set("OriginalFilename", "Kosha.exe");
+    res.set("OriginalFilename", &orig_name);
     res.set("LegalCopyright", "(c) AndaruStudio");
 
     if let Err(err) = res.compile() {

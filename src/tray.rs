@@ -44,7 +44,7 @@ impl TrayController {
         let item_open = MenuItem::new("Buka Kosha - Multiple Clipboard", true, None);
         let item_toggle = MenuItem::new("Aktifkan / Jeda Shortcut", true, None);
         let item_clear_all = MenuItem::new("Kosongkan Semua Slot", true, None);
-        let item_about = MenuItem::new("Tentang AndaruStudio...", true, None);
+        let item_about = MenuItem::new("About", true, None);
         let item_exit = MenuItem::new("Keluar", true, None);
 
         let id_open = item_open.id().clone();
@@ -70,6 +70,7 @@ impl TrayController {
         );
         let tray_icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
+            .with_menu_on_left_click(false)
             .with_tooltip(&tooltip)
             .with_icon(icon_active.clone())
             .build()

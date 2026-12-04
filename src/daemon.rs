@@ -227,7 +227,8 @@ fn launch_or_focus_ui(
     };
 
     let mut cmd = std::process::Command::new(exe);
-    cmd.args(["--ui", "--port", &port.to_string(), "--token", token]);
+    cmd.env(app_info::IPC_TOKEN_ENV, token);
+    cmd.args(["--ui", "--port", &port.to_string()]);
     if open_about {
         cmd.arg("--about");
     }

@@ -6,6 +6,7 @@ mod clipboard;
 mod config;
 mod daemon;
 mod engine;
+mod icons;
 mod ipc;
 mod tray;
 mod ui;
@@ -29,7 +30,10 @@ fn main() {
 
     if args.iter().any(|a| a == "--ui") {
         let port = parse_arg_value(&args, "--port").and_then(|v| v.parse::<u16>().ok());
-        let token = parse_arg_value(&args, "--token");
+        let token = std::env::var(app_info::IPC_TOKEN_ENV)
+            .ok()
+            .filter(|t| !t.is_empty())
+            .or_else(|| parse_arg_value(&args, "--token"));
         let open_about = args.iter().any(|a| a == "--about");
         if let (Some(port), Some(token)) = (port, token) {
             run_ui_process(port, token, open_about);
@@ -37,7 +41,13 @@ fn main() {
         return;
     }
 
-    let start_minimized = args.iter().any(|a| a == "--minimized");
+    let start_minimized = args.iter().any(|a| {
+        let t = a.trim();
+        t.eq_ignore_ascii_case("--minimized")
+            || t.eq_ignore_ascii_case("/minimized")
+            || t.eq_ignore_ascii_case("--autostart")
+            || t.eq_ignore_ascii_case("--tray")
+    });
     daemon::run_daemon(start_minimized);
 }
 

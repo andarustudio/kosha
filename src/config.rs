@@ -1,3 +1,4 @@
+use crate::app_info;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -265,12 +266,39 @@ impl SlotConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CloseAction {
+    #[default]
+    Ask,
+    MinimizeToTray,
+    ExitApp,
+}
+
+impl CloseAction {
+    pub fn all() -> [CloseAction; 3] {
+        [
+            CloseAction::Ask,
+            CloseAction::MinimizeToTray,
+            CloseAction::ExitApp,
+        ]
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            CloseAction::Ask => "Tanyakan setiap kali",
+            CloseAction::MinimizeToTray => "Masuk System Tray",
+            CloseAction::ExitApp => "Tutup Aplikasi",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
     pub auto_start: bool,
     pub start_minimized: bool,
     pub minimize_to_tray_on_close: bool,
+    pub close_action: CloseAction,
     pub dark_mode: bool,
     pub paste_plain_text_only: bool,
     pub persist_slot_contents: bool,
@@ -292,6 +320,7 @@ impl Default for AppConfig {
             auto_start: true,
             start_minimized: true,
             minimize_to_tray_on_close: true,
+            close_action: CloseAction::Ask,
             dark_mode: false,
             paste_plain_text_only: false,
             persist_slot_contents: false,
@@ -414,11 +443,62 @@ impl AppConfig {
     pub fn portable_config_path() -> PathBuf {
         std::env::current_exe()
             .ok()
-            .and_then(|p| p.parent().map(|d| d.join("config.json")))
-            .unwrap_or_else(|| PathBuf::from("config.json"))
+            .and_then(|p| p.parent().map(|d| d.join(app_info::CONFIG_FILENAME)))
+            .unwrap_or_else(|| PathBuf::from(app_info::CONFIG_FILENAME))
     }
 
     pub fn appdata_config_path() -> Option<PathBuf> {
+        let appdata = std::env::var("APPDATA").ok()?;
+        let trimmed = appdata.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        Some(
+            PathBuf::from(trimmed)
+                .join("AndaruStudio")
+                .join("Kosha")
+                .join(app_info::CONFIG_FILENAME),
+        )
+    }
+
+    pub fn can_write_portable_dir() -> bool {
+        let portable = Self::portable_config_path();
+        if portable.is_file() {
+            return true;
+        }
+        if let Some(dir) = portable.parent() {
+            let probe = dir.join(".kosha_write_probe");
+            if std::fs::write(&probe, b"").is_ok() {
+                let _ = std::fs::remove_file(&probe);
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn is_portable_active() -> bool {
+        Self::portable_config_path().is_file()
+    }
+
+    pub fn config_path() -> PathBuf {
+        let portable = Self::portable_config_path();
+        if portable.is_file() {
+            return portable;
+        }
+        if Self::can_write_portable_dir() {
+            return portable;
+        }
+        Self::appdata_config_path().unwrap_or(portable)
+    }
+
+    pub fn config_dir() -> PathBuf {
+        Self::config_path()
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."))
+    }
+
+    fn prev_appdata_config_path() -> Option<PathBuf> {
         let appdata = std::env::var("APPDATA").ok()?;
         let trimmed = appdata.trim();
         if trimmed.is_empty() {
@@ -431,23 +511,10 @@ impl AppConfig {
         )
     }
 
-    pub fn is_portable_active() -> bool {
-        Self::portable_config_path().is_file()
-    }
-
-    pub fn config_path() -> PathBuf {
-        let portable = Self::portable_config_path();
-        if portable.is_file() {
-            return portable;
-        }
-        Self::appdata_config_path().unwrap_or(portable)
-    }
-
-    pub fn config_dir() -> PathBuf {
-        Self::config_path()
-            .parent()
-            .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| PathBuf::from("."))
+    fn prev_generic_portable_path() -> Option<PathBuf> {
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("config.json")))
     }
 
     fn legacy_config_path() -> Option<PathBuf> {
@@ -474,15 +541,43 @@ impl AppConfig {
             }
         }
 
+        let target_save = Self::config_path();
+
+        // Migrate previous Kosha config (%APPDATA%\KoshaByAndaruStudio\config.json)
+        if let Some(prev_appdata) = Self::prev_appdata_config_path() {
+            if prev_appdata.is_file() {
+                if let Ok(text) = std::fs::read_to_string(&prev_appdata) {
+                    if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&text) {
+                        cfg.sanitize();
+                        let _ = cfg.save_to(&target_save);
+                        return cfg;
+                    }
+                }
+            }
+        }
+
+        // Migrate generic <exe_dir>\config.json ONLY if it clearly belongs to Kosha ("slots" key present)
+        if let Some(prev_generic) = Self::prev_generic_portable_path() {
+            if prev_generic.is_file() {
+                if let Ok(text) = std::fs::read_to_string(&prev_generic) {
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) {
+                        if val.get("slots").is_some() {
+                            if let Ok(mut cfg) = serde_json::from_value::<AppConfig>(val) {
+                                cfg.sanitize();
+                                let _ = cfg.save_to(&target_save);
+                                return cfg;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if let Some(legacy_path) = Self::legacy_config_path() {
             if legacy_path.is_file() {
                 if let Some(mut migrated) = try_migrate_legacy_config(&legacy_path) {
                     migrated.sanitize();
-                    if migrated.save_to(&portable).is_err() {
-                        if let Some(appdata_path) = Self::appdata_config_path() {
-                            let _ = migrated.save_to(&appdata_path);
-                        }
-                    }
+                    let _ = migrated.save_to(&target_save);
                     return migrated;
                 }
             }
@@ -490,11 +585,7 @@ impl AppConfig {
 
         let mut def = AppConfig::default();
         def.sanitize();
-        if def.save_to(&portable).is_err() {
-            if let Some(appdata_path) = Self::appdata_config_path() {
-                let _ = def.save_to(&appdata_path);
-            }
-        }
+        let _ = def.save_to(&target_save);
         def
     }
 
@@ -565,12 +656,17 @@ impl AppConfig {
         let json = serde_json::to_string_pretty(&copy)
             .map_err(|e| format!("Gagal encode config JSON: {e}"))?;
         let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, json.as_bytes())
-            .map_err(|e| format!("Gagal menulis file temp config: {e}"))?;
+        if let Err(e) = std::fs::write(&tmp, json.as_bytes()) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("Gagal menulis file temp config: {e}"));
+        }
         if path.exists() {
             let _ = std::fs::remove_file(path);
         }
-        std::fs::rename(&tmp, path).map_err(|e| format!("Gagal menyimpan config: {e}"))?;
+        if let Err(e) = std::fs::rename(&tmp, path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("Gagal menyimpan config: {e}"));
+        }
         Ok(())
     }
 }
@@ -756,7 +852,7 @@ mod tests {
         assert_eq!(loaded.slots[1].paste_mode, SlotPasteMode::FullFormat);
         assert!(AppConfig::portable_config_path()
             .file_name()
-            .is_some_and(|n| n == "config.json"));
+            .is_some_and(|n| n == crate::app_info::CONFIG_FILENAME));
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
     }
@@ -791,5 +887,29 @@ mod tests {
         assert_eq!(cfg.max_slot_memory_mb, 256);
         assert_eq!(cfg.compat_extra_restore_delay_ms, 1000);
         assert_eq!(cfg.compat_shift_insert_apps, vec!["cmd", "pwsh"]);
+    }
+
+    #[test]
+    fn close_action_and_unique_config_filename_work() {
+        assert_eq!(
+            AppConfig::portable_config_path()
+                .file_name()
+                .and_then(|n| n.to_str()),
+            Some("kosha-config.json")
+        );
+
+        let tmp_dir = std::env::temp_dir().join(format!("kosha_close_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&tmp_dir);
+        let cfg_path = tmp_dir.join(app_info::CONFIG_FILENAME);
+
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.close_action, CloseAction::Ask);
+        cfg.close_action = CloseAction::MinimizeToTray;
+        cfg.save_to(&cfg_path).unwrap();
+
+        let reloaded = AppConfig::load_from(&cfg_path);
+        assert_eq!(reloaded.close_action, CloseAction::MinimizeToTray);
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

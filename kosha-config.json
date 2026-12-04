@@ -1,0 +1,64 @@
+{
+  "auto_start": true,
+  "start_minimized": true,
+  "minimize_to_tray_on_close": true,
+  "close_action": "MinimizeToTray",
+  "dark_mode": true,
+  "paste_plain_text_only": false,
+  "persist_slot_contents": false,
+  "paste_restore_delay_ms": 180,
+  "auto_clear_minutes": 0,
+  "excluded_apps": [
+    "keepass",
+    "keepassxc",
+    "bitwarden",
+    "1password"
+  ],
+  "tray_flash_feedback": true,
+  "audio_feedback": false,
+  "max_slot_memory_mb": 32,
+  "compat_mode_enabled": true,
+  "compat_shift_insert_apps": [
+    "windowsterminal",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "conhost",
+    "mintty",
+    "putty",
+    "mstsc",
+    "vmconnect",
+    "vmware"
+  ],
+  "compat_extra_restore_delay_ms": 180,
+  "slots": [
+    {
+      "id": "slot-1",
+      "name": "Special 1",
+      "copy_hotkey": {
+        "modifiers": 6,
+        "key_code": 67
+      },
+      "paste_hotkey": {
+        "modifiers": 6,
+        "key_code": 86
+      },
+      "paste_mode": "FollowGlobal",
+      "text_transform": "None"
+    },
+    {
+      "id": "slot-2",
+      "name": "Special 2",
+      "copy_hotkey": {
+        "modifiers": 3,
+        "key_code": 67
+      },
+      "paste_hotkey": {
+        "modifiers": 3,
+        "key_code": 86
+      },
+      "paste_mode": "FollowGlobal",
+      "text_transform": "None"
+    }
+  ]
+}
